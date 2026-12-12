@@ -15,7 +15,7 @@ export type Turn = {
 
 // A prompt row can carry the engine's tagged blocks (a reminder, a hook's
 // context) beside what the person typed: those are not theirs to copy.
-const TAGGED = /<(system-reminder|user-prompt-submit-hook|local-command-caveat|command-[a-z-]+|local-command-[a-z-]+|task-notification|bash-[a-z-]+)\b[^>]*>[\s\S]*?<\/\1>/g
+const TAGGED = /<(system-reminder|user-prompt-submit-hook|local-command-caveat|command-[a-z-]+|local-command-[a-z-]+|task-notification|bash-[a-z-]+|ide_opened_file|ide_selection)\b[^>]*>[\s\S]*?<\/\1>/g
 
 export const promptText = (text: string) => text.replace(TAGGED, '').trim()
 

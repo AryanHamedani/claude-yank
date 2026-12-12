@@ -35,22 +35,28 @@ export async function bind($: EngineInterface): Promise<string> {
   }
 
   const blocks = (file.bindings ??= [])
-  const effective = new Map<string, string | null>()
+  const contexts = { Chat: new Map<string, string | null>(), Global: new Map<string, string | null>() }
   let chat: Block | undefined
   for (const block of blocks) {
-    if (block?.context !== 'Chat') continue
+    if (block?.context !== 'Chat' && block?.context !== 'Global') continue
     if (!block.bindings || typeof block.bindings !== 'object' || Array.isArray(block.bindings)) {
-      return `yank: ${path} has invalid Chat bindings; no changes made`
+      return `yank: ${path} has invalid ${block.context} bindings; no changes made`
     }
-    chat = block
-    for (const [key, action] of Object.entries(block.bindings)) effective.set(key, action)
+    if (block.context === 'Chat') chat = block
+    for (const [key, action] of Object.entries(block.bindings)) {
+      contexts[block.context].set(key.trim().toLowerCase().replace(/\s+/g, ' '), action)
+    }
   }
-  for (const [key, action] of effective) {
+  for (const [key, action] of contexts.Chat) {
     if (action === ACTION) return `yank: already bound in Chat, press ${key}`
   }
-  if (effective.has(CHORD)) {
+  for (const [key, action] of contexts.Global) {
+    if (action === ACTION && !contexts.Chat.has(key)) return `yank: already bound globally, press ${key}`
+  }
+  for (const [context, effective] of Object.entries(contexts)) {
+    if (!effective.has(CHORD)) continue
     const taken = effective.get(CHORD)
-    return `yank: ${CHORD} is ${taken ?? 'disabled'} in Chat; bind "${ACTION}" to another key by hand`
+    return `yank: ${CHORD} is ${taken ?? 'disabled'} in ${context}; bind "${ACTION}" to another key by hand`
   }
   if (chat === undefined) blocks.push((chat = { context: 'Chat', bindings: {} }))
   chat.bindings[CHORD] = ACTION

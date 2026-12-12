@@ -49,16 +49,28 @@ async function rebuild($: EngineInterface) {
   return turns
 }
 
-async function move($: EngineInterface, n: number) {
+async function move($: EngineInterface, state: Runtime, n: number) {
+  const session = state.session
   const turns = await turnsNow($)
-  if (n >= 1 && n <= turns.length) await update($, view, () => viewOf(turns, n))
+  if (!isCurrent(state, session) || n < 1 || n > turns.length) return
+  await update($, view, v => {
+    if (v === null || v.turn === n || !isCurrent(state, session)) return v
+    resetRange(state)
+    return viewOf(turns, n)
+  })
 }
 
 type Runtime = {
   my: Settings
   clipboard: Clipboard
+  session: number
+  isActive: boolean
   rangeRevision: number
   rangeSelection: Selection | undefined
+}
+
+function isCurrent(state: Runtime, session: number) {
+  return state.isActive && session === state.session
 }
 
 function resetRange(state: Runtime) {
@@ -70,7 +82,7 @@ function put($: EngineInterface, state: Runtime, choose: CopyRequest, surface?: 
   return state.clipboard.copy({
     write: input => $.ui.copy(input),
     toast: text => { $.ui.toast(text) },
-    sleep: ms => $.clock.sleep(ms),
+    after: (ms, resume) => { $.clock.after(ms, resume) },
   }, choose, { gapMs: state.my.gapMs, quiet: !state.my.confirm, surface })
 }
 
@@ -120,10 +132,12 @@ function submit($: EngineInterface, state: Runtime, shown: Palette, text: string
 
 export const register: Register = (on, options) => {
   const my = settings(options)
-  const state: Runtime = { my, clipboard: createClipboard(), rangeRevision: 0, rangeSelection: undefined }
+  const state: Runtime = { my, clipboard: createClipboard(), session: 0, isActive: false, rangeRevision: 0, rangeSelection: undefined }
   const { clipboard } = state
 
   on('session.start', async ($, e, next) => {
+    state.session++
+    state.isActive = true
     await $.command.register({
       name: 'yank',
       description: 'Copy from the conversation: /yank opens the palette, /yank o2-5 copies replies 2 to 5',
@@ -139,13 +153,17 @@ export const register: Register = (on, options) => {
   })
 
   on('session.end', async ($, e, next) => {
+    const session = ++state.session
+    state.isActive = false
     clipboard.cancel()
     resetRange(state)
-    if (e.reason === 'clear') {
-      await update($, index, () => EMPTY)
-      await update($, view, () => null)
-    }
-    return next(e)
+    if (e.reason !== 'clear') return next(e)
+    await update($, index, () => EMPTY)
+    await update($, view, () => null)
+    const result = await next(e)
+    // /clear keeps the host running and does not emit session.start again.
+    if (session === state.session) state.isActive = true
+    return result
   })
 
   if (my.guide) {
@@ -194,15 +212,16 @@ export const register: Register = (on, options) => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
+    const session = state.session
     const p = await read($, view)
     const { Text } = $.ui.resolve(e)
-    if (p === null) return <Text dimColor>Nothing to copy yet.</Text>
+    if (p === null || !isCurrent(state, session)) return <Text dimColor>Nothing to copy yet.</Text>
     const actions = {
-      copy: (spec: string) => void copy($, state, spec, p.turn, e.surface),
-      move: (n: number) => { resetRange(state); void move($, n) },
-      range: () => void update($, view, v => (v === null ? null : { ...v, mode: 'range' as const })),
-      draft: (text: string) => void draft($, state, text, p.turn),
-      submit: (text: string) => void submit($, state, p, text, e.surface),
+      copy: (spec: string) => { if (isCurrent(state, session)) void copy($, state, spec, p.turn, e.surface) },
+      move: (n: number) => { if (isCurrent(state, session)) void move($, state, n) },
+      range: () => void update($, view, v => v === null || !isCurrent(state, session) ? v : { ...v, mode: 'range' as const }),
+      draft: (text: string) => { if (isCurrent(state, session)) void draft($, state, text, p.turn) },
+      submit: (text: string) => { if (isCurrent(state, session)) void submit($, state, p, text, e.surface) },
     }
     return palette($, e, p, actions, my)
   })
@@ -229,10 +248,11 @@ export const register: Register = (on, options) => {
 
   if (my.band) {
     on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+      const session = state.session
       const { latest } = await read($, index)
-      if (e.props.hasSurvey || latest.length === 0) return next(e)
+      if (e.props.hasSurvey || latest.length === 0 || !isCurrent(state, session)) return next(e)
       return band($, e, latest, b => {
-        void put($, state, () => ({ label: `block ${b.id}`, items: [b.text] }), e.surface)
+        if (isCurrent(state, session)) void put($, state, () => ({ label: `block ${b.id}`, items: [b.text] }), e.surface)
       }, my)
     })
   }

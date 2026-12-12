@@ -75,6 +75,7 @@ test('keeps a markup-first prompt, its reply and commands in their own turn', ()
     say('assistant', 'first reply'),
     say('user', '<command-name>/model</command-name>'),
     say('user', markup),
+    say('user', '<ide_opened_file>The user opened example.html</ide_opened_file>'),
     say('assistant', 'HTML reply', {
       toolUses: [{ tool_use_id: 'b', tool: 'Bash', input: { command: 'cat example.html' } }],
     }),
@@ -105,7 +106,7 @@ test('a newer selection waits for the active write and cancels the rest of the o
       return { isCopied: true } as const
     },
     toast: () => {},
-    sleep: async () => {},
+    after: (_: number, resume: () => void) => resume(),
   }
 
   const clipboard = createClipboard()
@@ -128,11 +129,51 @@ test('cancelling a copy stops remaining items without erasing the clipboard', as
       return { isCopied: true } as const
     },
     toast: () => {},
-    sleep: async () => {},
+    after: (_: number, resume: () => void) => resume(),
   }
 
   await clipboard.copy(io, () => ({ label: 'stack', items: ['first', 'second'] }), { gapMs: 0, quiet: true })
   expect(copied).toEqual(['second'])
+})
+
+test('a new copy cancels a stack while it waits between writes', async () => {
+  const copied: string[] = []
+  let resumeStack: () => void = () => { throw Error('no clipboard wait scheduled') }
+  const clipboard = createClipboard()
+  const io = {
+    write: async ({ text }: { text: string }) => { copied.push(text); return { isCopied: true } as const },
+    toast: () => {},
+    after: (_: number, resume: () => void) => { resumeStack = resume },
+  }
+
+  await clipboard.copy(io, () => ({ label: 'stack', items: ['first', 'second'] }), { gapMs: 350, quiet: true })
+  expect(copied).toEqual(['second'])
+  await clipboard.copy(io, () => ({ label: 'latest', items: ['latest'] }), { gapMs: 350, quiet: true })
+  resumeStack()
+  await Promise.resolve()
+  expect(copied).toEqual(['second', 'latest'])
+})
+
+test('an error in a deferred write reports failure without confirming the stack', async () => {
+  const copied: string[] = []
+  let runNext!: () => void
+  let report!: (text: string) => void
+  const toast = new Promise<string>(resolve => { report = resolve })
+  const clipboard = createClipboard()
+  const io = {
+    write: async ({ text }: { text: string }) => {
+      if (text === 'failure') throw Error('write refused')
+      copied.push(text)
+      return { isCopied: true } as const
+    },
+    toast: report,
+    after: (_: number, resume: () => void) => { runNext = resume },
+  }
+
+  await clipboard.copy(io, () => ({ label: 'stack', items: ['first', 'failure', 'last'] }), { gapMs: 350 })
+  runNext()
+  expect(await toast).toBe('Could not complete the clipboard stack')
+  expect(copied).toEqual(['last'])
 })
 
 test('ranges read as written and refuse what is not there', () => {

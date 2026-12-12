@@ -104,7 +104,7 @@ Claude Code's built-in `/copy` copies the last reply, with a picker for its code
 - With `guide` on (the default), yank adds a short note about fencing to Claude's system prompt. Turn it off to keep the prompt untouched.
 - yank writes to your clipboard only when you ask, unless you turn `autoCopy` on.
 - `/yank keys` is the one command that writes a file: your `keybindings.json`, backed up first.
-- Yank does not send copied content over the network. Clipboard managers or operating-system clipboard sync can retain or share it.
+- Yank makes no network requests of its own. Claude Code delivers copied text to the selected client, which can be remote. Clipboard history or sync on that client can retain or share the text.
 
 ## Development
 

@@ -8,7 +8,7 @@ type CopyOptions = { surface?: RenderSurface; gapMs: number; quiet?: boolean }
 type ClipboardIO = {
   write: EngineInterface['ui']['copy']
   toast: (text: string) => void
-  sleep: (ms: number) => Promise<void>
+  after: (ms: number, resume: () => void) => void
 }
 
 export type Clipboard = {
@@ -37,25 +37,37 @@ export function createClipboard(): Clipboard {
     // Last-first puts the first item on top of clipboard history. A newer
     // request waits only for the current write, not the old stack's pause.
     const { items, label } = chosen
-    for (let i = items.length - 1; i >= 0; i--) {
-      await inFlight
-      if (request !== revision) return
-      const write = io.write({ text: items[i]!, surface })
-      inFlight = write.then(() => undefined, () => undefined)
-      const done = await write
-      if (request !== revision) return
-      if (!done.isCopied) {
-        io.toast(`Could not copy: ${done.reason}`)
-        return
+    async function writeFrom(start: number) {
+      for (let i = start; i >= 0; i--) {
+        await inFlight
+        if (request !== revision) return
+        const write = io.write({ text: items[i]!, surface })
+        inFlight = write.then(() => undefined, () => undefined)
+        const done = await write
+        if (request !== revision) return
+        if (!done.isCopied) {
+          io.toast(`Could not copy: ${done.reason}`)
+          return
+        }
+        if (i > 0 && gapMs > 0) {
+          // Return to the host instead of spending the calling hook's budget on the gaps.
+          io.after(gapMs, () => {
+            void writeFrom(i - 1).catch(() => {
+              if (request === revision) io.toast('Could not complete the clipboard stack')
+            })
+          })
+          return
+        }
       }
-      if (i > 0 && gapMs > 0) await io.sleep(gapMs)
+
+      if (!quiet) {
+        io.toast(items.length === 1
+          ? `Copied ${label}${size(items)}`
+          : `Copied ${label}: ${items.length} items, the first on top`)
+      }
     }
 
-    if (!quiet) {
-      io.toast(items.length === 1
-        ? `Copied ${label}${size(items)}`
-        : `Copied ${label}: ${items.length} items, the first on top`)
-    }
+    await writeFrom(items.length - 1)
   }
 
   return { copy, cancel: () => { revision++ }, get revision() { return revision } }
