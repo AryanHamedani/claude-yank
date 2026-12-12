@@ -1,30 +1,64 @@
 import type { EngineInterface, RenderSurface } from 'claude-code'
 
-import type { Selection } from './spec'
+import type { Result } from './spec'
 
-export type Put = { surface?: RenderSurface; gapMs: number; quiet?: boolean }
+export type CopyRequest = () => Result | Promise<Result>
+type CopyOptions = { surface?: RenderSurface; gapMs: number; quiet?: boolean }
 
-// One item is copied at once. Several go in last-first, a beat apart, so a
-// clipboard manager keeps each as its own entry, in order, and the first is
-// what pastes now.
-export async function put($: EngineInterface, sel: Selection, { surface, gapMs, quiet }: Put): Promise<void> {
-  const say = (text: string) => quiet || $.ui.toast(text)
-  const order = [...sel.items].reverse()
+type ClipboardIO = {
+  write: EngineInterface['ui']['copy']
+  toast: (text: string) => void
+  sleep: (ms: number) => Promise<void>
+}
 
-  if (order.length === 1) {
-    const done = await $.ui.copy({ text: order[0] ?? '', surface })
-    say(done.isCopied ? `Copied ${sel.label}${size(sel.items)}` : `Could not copy: ${done.reason}`)
-    return
+export type Clipboard = {
+  copy: (io: ClipboardIO, choose: CopyRequest, options: CopyOptions) => Promise<void>
+  cancel: () => void
+  readonly revision: number
+}
+
+export function createClipboard(): Clipboard {
+  let revision = 0
+  let inFlight = Promise.resolve()
+
+  async function copy(
+    io: ClipboardIO,
+    choose: CopyRequest,
+    { surface, gapMs, quiet }: CopyOptions,
+  ): Promise<void> {
+    const request = ++revision
+    const chosen = await choose()
+    if (request !== revision) return
+    if ('error' in chosen) {
+      io.toast(chosen.error)
+      return
+    }
+
+    // Last-first puts the first item on top of clipboard history. A newer
+    // request waits only for the current write, not the old stack's pause.
+    const { items, label } = chosen
+    for (let i = items.length - 1; i >= 0; i--) {
+      await inFlight
+      if (request !== revision) return
+      const write = io.write({ text: items[i]!, surface })
+      inFlight = write.then(() => undefined, () => undefined)
+      const done = await write
+      if (request !== revision) return
+      if (!done.isCopied) {
+        io.toast(`Could not copy: ${done.reason}`)
+        return
+      }
+      if (i > 0 && gapMs > 0) await io.sleep(gapMs)
+    }
+
+    if (!quiet) {
+      io.toast(items.length === 1
+        ? `Copied ${label}${size(items)}`
+        : `Copied ${label}: ${items.length} items, the first on top`)
+    }
   }
 
-  order.forEach((text, i) =>
-    $.clock.after(i * gapMs, () => {
-      void $.ui.copy({ text, surface }).then(done => {
-        if (!done.isCopied) say(`Could not copy: ${done.reason}`)
-        else if (i === order.length - 1) say(`Copied ${sel.label}: ${order.length} items, the first on top`)
-      })
-    }),
-  )
+  return { copy, cancel: () => { revision++ }, get revision() { return revision } }
 }
 
 function size(items: readonly string[]): string {

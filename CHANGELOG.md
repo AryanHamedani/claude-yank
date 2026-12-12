@@ -4,6 +4,14 @@ All notable changes to yank are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.2] - 2026-12-12
+
+### Fixed
+- Prompts that start with HTML or XML keep their own turn and reply.
+- Range submission copies the selection shown in the preview, even if the conversation grows before Enter.
+- Clipboard history writes run in order. A newer copy or a session clear cancels the unwritten part of an older stack.
+- `/yank keys` reports the actual Chat shortcut and respects disabled bindings.
+
 ## [0.3.1] - 2026-10-31
 
 First public release.

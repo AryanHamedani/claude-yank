@@ -9,7 +9,7 @@
       "name": "yank",
       "source": "./",
       "description": "Copy anything from a Claude Code conversation in two keys: a block, a reply, a prompt, a range of turns, the commands Claude ran or the whole transcript.",
-      "version": "0.3.1",
+      "version": "0.3.2",
       "category": "productivity",
       "keywords": ["clipboard", "copy", "code-blocks", "keyboard", "shortcuts", "transcript"]
     }

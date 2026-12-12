@@ -12,12 +12,10 @@
 <p align="center">
   <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-7aa2f7"></a>
   <img alt="Claude Code mod" src="https://img.shields.io/badge/Claude%20Code-mod-449dab">
-  <img alt="version" src="https://img.shields.io/badge/version-0.3.1-9ece6a">
+  <img alt="version" src="https://img.shields.io/github/v/release/AryanHamedani/claude-yank?color=9ece6a">
 </p>
 
-<p align="center">
-  <img src="assets/demo.gif" alt="yank: Claude's reply arrives as numbered cards; ctrl+x y then 2 copies block 2; r x1 previews and copies the whole exchange" width="900">
-</p>
+![Yank: numbered cards appear on Claude's reply; Ctrl+X Y then 2 copies block 2; R then x1 previews the exchange.](assets/demo.gif)
 
 Claude writes a lot of things meant to be pasted somewhere else: a command to run, a snippet, a message for your team. In a terminal, getting them out means a mouse drag that picks up line wraps, indentation and the edges of the box. yank turns every one of them into something you copy with a key.
 
@@ -31,18 +29,9 @@ Claude writes a lot of things meant to be pasted somewhere else: a command to ru
 - **Clipboard-history aware.** Several items (`b`, `1-3`) are copied last-first with a short gap, so a clipboard manager keeps each as its own entry and the first one is what you paste.
 - **Quiet by default.** Nothing sits above your prompt. Prompts get a faint `#n` at their right edge so ranges have something to point at. Auto-copy and an always-on band are there when you want them.
 
-<table>
-  <tr>
-    <td><img src="assets/cards.png" alt="A reply with three titled block cards"></td>
-    <td><img src="assets/palette.png" alt="The palette: one key per block and per action"></td>
-    <td><img src="assets/range.png" alt="A typed range, previewed before it is copied"></td>
-  </tr>
-  <tr>
-    <td align="center">Claude's blocks, keyed</td>
-    <td align="center">The palette</td>
-    <td align="center">A range, previewed</td>
-  </tr>
-</table>
+| Numbered blocks | Copy palette | Range preview |
+| --- | --- | --- |
+| ![A reply with three titled block cards](assets/cards.png) | ![One key per block and per action](assets/palette.png) | ![A typed range before it is copied](assets/range.png) |
 
 ## Install
 
@@ -64,7 +53,7 @@ Then bind the palette to `ctrl+x y` (this edits `keybindings.json` in your Claud
 /yank keys
 ```
 
-yank is a Claude Code *mod*, a plugin of function hooks. It needs a Claude Code build with mods (developed and tested on 2.1.312), and draws in the terminal and the desktop app.
+Yank needs Claude Code with mod support. The test suite covers terminal and desktop rendering; this release was tested with Claude Code 2.1.346.
 
 ## The yank grammar
 
@@ -115,7 +104,7 @@ Claude Code's built-in `/copy` copies the last reply, with a picker for its code
 - With `guide` on (the default), yank adds a short note about fencing to Claude's system prompt. Turn it off to keep the prompt untouched.
 - yank writes to your clipboard only when you ask, unless you turn `autoCopy` on.
 - `/yank keys` is the one command that writes a file: your `keybindings.json`, backed up first.
-- Nothing leaves your machine.
+- Yank does not send copied content over the network. Clipboard managers or operating-system clipboard sync can retain or share it.
 
 ## Development
 

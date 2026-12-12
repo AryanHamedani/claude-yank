@@ -35,7 +35,7 @@ export type Palette = {
 /** A typed range, read before it is copied. */
 export type Preview =
   | { isError: true; label: string }
-  | { isError: false; label: string; items: number; lines: number; chars: number; sample: string[] }
+  | { isError: false; revision: number; label: string; items: number; lines: number; chars: number; sample: string[] }
 
 declare module 'claude-code' {
   interface PluginState {

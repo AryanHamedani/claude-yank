@@ -10,6 +10,7 @@ export type Actions = {
   move: (turn: number) => void
   range: () => void
   draft: (text: string) => void
+  submit: (text: string) => void
 }
 
 const LEGEND = [
@@ -87,7 +88,7 @@ export function palette($: EngineInterface, e: RenderInput<'Pane'>, p: Palette, 
       {header}
       {prompt}
       <Box marginTop={1}>
-        <ui.Input key="range" autoFocus label="range" placeholder="o2-5" submitLabel="copy" value={p.draft} onInput={act.draft} onSubmit={act.copy} />
+        <ui.Input key="range" autoFocus label="range" placeholder="o2-5" submitLabel="copy" value={p.draft} onInput={act.draft} onSubmit={act.submit} />
       </Box>
       {shown === null && (
         <Box flexDirection="column" marginTop={1}>

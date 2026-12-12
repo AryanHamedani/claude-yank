@@ -7,10 +7,10 @@ const TALK: SessionMessage[] = [
 ]
 
 // The engine beneath the plugin, as far as these views reach it.
-function engine(on: On, copied: string[], toasts: string[] = []) {
+function engine(on: On, copied: string[], toasts: string[] = [], messages = () => TALK) {
   on('command.register', () => ({ value: { command: 'yank' } }))
   on('session.start', (_, e) => ({ cwd: e.cwd }))
-  on('session.messages', () => ({ value: TALK }))
+  on('session.messages', () => ({ value: messages() }))
   on('store.get', () => ({ value: true }))
   on('ui.open', () => ({ value: { isPlaced: true } }))
   on('ui.close', () => ({ value: undefined }))
@@ -76,8 +76,46 @@ test('a typed range previews what it would copy, then copies it', async ($, on) 
   await ui.input({ key: 'range', text: 'q', kind: 'change' })
   expect((await ui.find({ type: 'Text', text: /not a yank word/ }))?.text).toContain('"q"')
   await ui.input({ key: 'range', text: 'p1' })
+  expect(copied).toEqual([])
+  await ui.input({ key: 'range', text: 'p1' })
   expect(copied).toEqual(['how do I rebase?'])
   await ui.unmount()
+})
+
+test('the range copy does not include turns added after the preview', async ($, on) => {
+  const copied: string[] = []
+  const messages = [...TALK]
+  engine(on, copied, [], () => messages)
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.command.run(typed(''))
+
+  const ui = await $.ui.mount({ ...PANE, surface: 'terminal' })
+  await ui.press({ key: 'range' })
+  await ui.input({ key: 'range', text: 'p1-', kind: 'change' })
+  expect(await ui.find({ type: 'Text', text: /^how do I rebase\?$/ })).toBeDefined()
+  messages.push({ role: 'user', text: 'new prompt after preview', toolUses: [] })
+  await ui.input({ key: 'range', text: 'p1-' })
+  expect(copied).toEqual(['how do I rebase?'])
+  await ui.unmount()
+})
+
+test('/yank keys reports the effective Chat binding, without changing the file', async ($, on) => {
+  const toasts: string[] = []
+  const writes: string[] = []
+  engine(on, [], toasts)
+  on('env.get', () => ({ value: '/test-config' }))
+  on('fs.exists', () => ({ value: true }))
+  on('fs.read', () => ({ value: JSON.stringify({ bindings: [
+    { context: 'Global', bindings: { 'ctrl+x y': 'command:yank' } },
+    { context: 'Chat', bindings: { 'ctrl+x t': 'command:yank' } },
+    { context: 'Chat', bindings: { 'ctrl+x t': null, 'ctrl+x z': 'command:yank' } },
+  ] }) }))
+  on('fs.write', () => { writes.push('write'); return { value: undefined } })
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.command.run(typed('keys'))
+
+  expect(toasts.at(-1)).toBe('yank: already bound in Chat, press ctrl+x z')
+  expect(writes).toEqual([])
 })
 
 test('/yank <word> copies without opening anything; a bad word says why', async ($, on) => {
@@ -90,6 +128,18 @@ test('/yank <word> copies without opening anything; a bad word says why', async 
   await $.command.run(typed('z'))
   expect(copied).toEqual(['git rebase origin/main'])
   expect(toasts.at(-1)).toBe('"z" is not a yank word: try 2, o, x1-3, b*')
+})
+
+test('a stacked command copies last-first and confirms the completed stack', async ($, on) => {
+  const copied: string[] = []
+  const toasts: string[] = []
+  engine(on, copied, toasts)
+  on('clock.sleep', () => ({ value: undefined }))
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await $.command.run(typed('1-2'))
+
+  expect(copied).toEqual(['Done!', 'git rebase origin/main'])
+  expect(toasts.at(-1)).toMatch(/^Copied blocks .*: 2 items, the first on top$/)
 })
 
 test('a reply with blocks is drawn as prose from the engine and framed blocks', async ($, on) => {
