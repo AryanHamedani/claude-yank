@@ -15,25 +15,22 @@ export type Turn = {
 
 // A prompt row can carry the engine's tagged blocks (a reminder, a hook's
 // context) beside what the person typed: those are not theirs to copy.
-const TAGGED = /<(system-reminder|user-prompt-submit-hook|local-command-caveat|command-[a-z-]+|local-command-[a-z-]+|task-notification|bash-[a-z-]+)\b[^>]*>[\s\S]*?<\/\1>/g
+const TAGGED = /<(system-reminder|user-prompt-submit-hook|local-command-caveat|command-[a-z-]+|local-command-[a-z-]+|task-notification|bash-[a-z-]+|ide_opened_file|ide_selection)\b[^>]*>[\s\S]*?<\/\1>/g
 
 export const promptText = (text: string) => text.replace(TAGGED, '').trim()
 
 // The engine's own rows (a slash command's record, a task's notification) are
 // user rows too; once their tags are gone nothing of the person's is left.
-export const isPrompt = (text: string) => {
-  const typed = promptText(text)
-  return typed !== '' && !typed.startsWith('<')
-}
+export const isPrompt = (text: string) => promptText(text) !== ''
 
 export function turnsOf(messages: readonly SessionMessage[]): Turn[] {
   const turns: Omit<Turn, 'blocks'>[] = []
 
   for (const m of messages) {
     if (m.role === 'user') {
-      if (!m.toolResults?.length && isPrompt(m.text)) {
-        turns.push({ n: turns.length + 1, prompt: promptText(m.text), reply: '', commands: [] })
-      }
+      if (m.toolResults?.length) continue
+      const prompt = promptText(m.text)
+      if (prompt !== '') turns.push({ n: turns.length + 1, prompt, reply: '', commands: [] })
       continue
     }
     const turn = turns.at(-1)
